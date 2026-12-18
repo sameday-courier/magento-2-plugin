@@ -4,6 +4,7 @@ namespace SamedayCourier\Shipping\Helper;
 
 use Magento\Framework\App\ObjectManager;
 use Magento\Directory\Model\Region;
+use Magento\Framework\Serialize\SerializerInterface;
 use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Api\Data\OrderAddressInterface;
 use Magento\Sales\Api\Data\OrderInterface;
@@ -25,13 +26,20 @@ class ShippingService
      */
     private $orderAddressRepository;
 
+    /**
+     * @var SerializerInterface
+     */
+    private $serializer;
+
     public function __construct(
         OrderRepositoryInterface $orderRepository,
-        OrderAddressRepositoryInterface $orderAddressRepository
+        OrderAddressRepositoryInterface $orderAddressRepository,
+        SerializerInterface $serializer
     )
     {
         $this->orderRepository = $orderRepository;
         $this->orderAddressRepository = $orderAddressRepository;
+        $this->serializer = $serializer;
     }
 
     public function updateShippingAddress(
@@ -58,6 +66,83 @@ class ShippingService
         $shippingAddress->setRegionId($regionId);
 
         $this->orderAddressRepository->save($shippingAddress);
+    }
+
+    /**
+     * Build the home-delivery destination snapshot (same shape as checkout archive).
+     *
+     * @param OrderAddressInterface $shippingAddress
+     * @return array
+     */
+    public function buildHomeDeliverySnapshot(OrderAddressInterface $shippingAddress): array
+    {
+        return [
+            'city' => $shippingAddress->getCity(),
+            'street' => $shippingAddress->getStreet(),
+            'region' => $shippingAddress->getRegion(),
+        ];
+    }
+
+    /**
+     * Assign HD snapshot on the order model (persisted by a later order save).
+     *
+     * @param OrderInterface $order
+     * @param OrderAddressInterface $shippingAddress
+     * @return void
+     */
+    public function assignHomeDeliverySnapshot(
+        OrderInterface $order,
+        OrderAddressInterface $shippingAddress
+    ): void {
+        $order->setData(
+            'samedaycourier_destination_address_hd',
+            $this->serializer->serialize($this->buildHomeDeliverySnapshot($shippingAddress))
+        );
+    }
+
+    /**
+     * Refresh and persist the HD archive from the current Magento shipping address
+     * (WordPress: updateHomeDeliverySnapshotFromOrder on admin address save).
+     *
+     * @param OrderInterface $order
+     * @param OrderAddressInterface $shippingAddress
+     * @return void
+     */
+    public function updateHomeDeliverySnapshotFromAddress(
+        OrderInterface $order,
+        OrderAddressInterface $shippingAddress
+    ): void {
+        $this->assignHomeDeliverySnapshot($order, $shippingAddress);
+        $this->orderRepository->save($order);
+    }
+
+    /**
+     * Re-apply archived HD destination when generating a home-delivery AWB
+     * (WordPress: activateHomeDelivery / AWB recipient from HD snapshot).
+     *
+     * @param OrderAddressInterface $shippingAddress
+     * @param bool $isLockerService
+     * @param array|null $hdAddress
+     * @return bool
+     */
+    public function restoreHomeDeliveryAddressForAwb(
+        OrderAddressInterface $shippingAddress,
+        bool $isLockerService,
+        ?array $hdAddress
+    ): bool {
+        if ($isLockerService || empty($hdAddress)) {
+            return false;
+        }
+
+        $street = $hdAddress['street'] ?? '';
+        $this->updateShippingAddress(
+            $shippingAddress,
+            (string) ($hdAddress['city'] ?? ''),
+            (string) ($hdAddress['region'] ?? ''),
+            is_array($street) ? implode(' ', $street) : (string) $street
+        );
+
+        return true;
     }
 
     public function updateShippingMethod(

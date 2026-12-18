@@ -291,7 +291,8 @@ class BulkAwbService
         $lockerLastMile = null;
         $oohLastMile = null;
 
-        if ($this->apiHelper->isEligibleToLocker((string) $service->getCode())) {
+        $isLockerService = $this->apiHelper->isEligibleToLocker((string) $service->getCode());
+        if ($isLockerService) {
             $locker = $this->unserializeArray($order->getData('samedaycourier_locker'));
             if (empty($locker['lockerId'])) {
                 return $this->fail($orderId, (string) __('Locker details are required for this service.'));
@@ -309,14 +310,11 @@ class BulkAwbService
             } else {
                 $lockerLastMile = (int) $locker['lockerId'];
             }
-        } elseif ($order->getData('samedaycourier_destination_address_hd')) {
-            $hdAddress = $this->unserializeArray($order->getData('samedaycourier_destination_address_hd'));
-            $street = $hdAddress['street'] ?? '';
-            $this->shippingService->updateShippingAddress(
+        } else {
+            $this->shippingService->restoreHomeDeliveryAddressForAwb(
                 $shippingAddress,
-                (string) ($hdAddress['city'] ?? ''),
-                (string) ($hdAddress['region'] ?? ''),
-                is_array($street) ? implode(' ', $street) : (string) $street
+                $isLockerService,
+                $this->unserializeArray($order->getData('samedaycourier_destination_address_hd')) ?: null
             );
         }
 

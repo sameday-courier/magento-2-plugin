@@ -66,13 +66,8 @@ class CheckoutValidateLockers implements ObserverInterface
             return;
         }
 
-        // Save HD address
-        $order->setData('samedaycourier_destination_address_hd', $this->json->serialize([
-                'city' => $shippingAddress->getCity(),
-                'street' => $shippingAddress->getStreet(),
-                'region' => $shippingAddress->getRegion(),
-            ])
-        );
+        // Archive HD address (persisted by OrderService::place save after place_after)
+        $this->shippingService->assignHomeDeliverySnapshot($order, $shippingAddress);
 
         $samedaycourier_locker = $this->request->getCookie('samedaycourier_locker');
         $shippingCode = explode('_', $order->getShippingMethod())[1] ?? null;

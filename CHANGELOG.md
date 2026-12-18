@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.11
+
+### Fixed
+- Admin shipping-address edits refresh the home-delivery address archive; HD AWB generate uses that archive (aligned with WordPress)
+
 ## 1.9.10
 
 ### Fixed

@@ -180,7 +180,8 @@ class AddAwb extends AdminOrder implements HttpPostActionInterface
 
         $lockerLastMile = null;
         $oohLastMile = null;
-        if ($this->apiHelper->isEligibleToLocker($service->getCode())) {
+        $isLockerService = $this->apiHelper->isEligibleToLocker($service->getCode());
+        if ($isLockerService) {
             $locker = $this->serializer->unserialize($order->getSamedaycourierLocker());
 
             $this->shippingService->updateShippingAddress(
@@ -199,20 +200,15 @@ class AddAwb extends AdminOrder implements HttpPostActionInterface
             } else {
                 $lockerLastMile = $locker['lockerId'];
             }
-        }
-
-        if (null !== $order->getSamedaycourierDestinationAddressHd()
-            && (!$this->apiHelper->isEligibleToLocker($service->getCode()))
-        ) {
-            $lockerLastMile = null;
-
-            $hdAddress = $this->serializer->unserialize($order->getSamedaycourierDestinationAddressHd());
-
-            $this->shippingService->updateShippingAddress(
+        } else {
+            $hdAddress = null;
+            if ($order->getSamedaycourierDestinationAddressHd()) {
+                $hdAddress = $this->serializer->unserialize($order->getSamedaycourierDestinationAddressHd());
+            }
+            $this->shippingService->restoreHomeDeliveryAddressForAwb(
                 $shippingAddress,
-                $hdAddress['city'],
-                $hdAddress['region'],
-                implode(' ', $hdAddress['street'])
+                $isLockerService,
+                is_array($hdAddress) ? $hdAddress : null
             );
         }
 
